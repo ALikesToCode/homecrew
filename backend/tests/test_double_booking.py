@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from psycopg import errors as pg_errors
 from sqlalchemy import Engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from homecrew.bookings import create_booking
@@ -107,14 +107,15 @@ def test_constraint_holds_under_concurrent_inserts(
                 )
                 conn.commit()
                 return "ok"
-            except IntegrityError as exc:
+            except DBAPIError as exc:
                 conn.rollback()
                 return type(exc.orig).__name__
 
     with ThreadPoolExecutor(workers) as pool:
         results = list(pool.map(attempt, [i * 5 for i in range(workers)]))
-    assert results.count("ok") == 1
-    assert set(results) - {"ok"} == {"ExclusionViolation"}
+    assert results.count("ok") == 1, results
+    # Losers fail on the constraint; Postgres may also break a wait cycle as a deadlock.
+    assert set(results) - {"ok"} <= {"ExclusionViolation", "DeadlockDetected"}, results
 
 
 @pytest.mark.parametrize("round_", range(20))
