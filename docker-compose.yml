@@ -1,0 +1,115 @@
+# The whole stack on one machine: Postgres, Redis, the API, a Celery worker and scheduler,
+# and nginx serving the SPA at http://localhost:${HOMECREW_WEB_PORT:-8088}.
+#   cp .env.example .env   # then set POSTGRES_PASSWORD and JWT_SECRET
+#   docker compose up --build -d
+#   docker compose run --rm api python -m homecrew.seed
+
+name: ${COMPOSE_PROJECT_NAME:-homecrew}
+
+x-backend: &backend
+  build: ./backend
+  image: homecrew-api:local
+  restart: unless-stopped
+  environment:
+    ENVIRONMENT: ${ENVIRONMENT:-development}
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-homecrew}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-homecrew}
+    REDIS_URL: redis://redis:6379/0
+    RATE_LIMIT_STORAGE_URI: redis://redis:6379/1
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+    FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8088}
+    AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-10/minute}
+    PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    CURRENCY: ${CURRENCY:-INR}
+    TIMEZONE: ${TIMEZONE:-Asia/Kolkata}
+    REMINDER_INTERVAL_SECONDS: ${REMINDER_INTERVAL_SECONDS:-600}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    LOG_FORMAT: json
+  volumes:
+    - uploads:/var/lib/homecrew/uploads
+    - exports:/var/lib/homecrew/exports
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-homecrew}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-homecrew}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "homecrew.worker", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  beat:
+    <<: *backend
+    command:
+      ["celery", "-A", "homecrew.worker", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true
+    volumes: []
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    image: homecrew-web:local
+    restart: unless-stopped
+    ports:
+      - "${HOMECREW_WEB_PORT:-8088}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  uploads:
+  exports:
