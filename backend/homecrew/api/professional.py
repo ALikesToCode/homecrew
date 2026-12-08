@@ -38,8 +38,10 @@ router = APIRouter(prefix="/me", tags=["professional"], responses=ERROR_RESPONSE
 documents_router = APIRouter(tags=["professional"], responses=ERROR_RESPONSES)
 
 MAX_DOCUMENTS = 10
-# Hard cap on the request body; the configurable per-file limit is checked while saving.
+# Hard cap on the upload request body (applied in main.py); the configurable per-file
+# limit is checked while saving.
 UPLOAD_BODY_LIMIT = 10 * 1024 * 1024 + 64 * 1024
+DOCUMENTS_PATH = "/me/documents"
 
 
 def _profile(db: DbDep, user: ProfessionalUser) -> ProfessionalProfile:
@@ -155,7 +157,6 @@ def list_documents(db: DbDep, user: ProfessionalUser) -> list[DocumentOut]:
 @router.post(
     "/documents",
     status_code=201,
-    max_body_size=UPLOAD_BODY_LIMIT,
     summary="Upload a verification document (PDF, PNG or JPEG, up to 5 MB)",
 )
 def upload_document(

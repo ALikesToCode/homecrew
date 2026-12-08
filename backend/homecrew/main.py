@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from homecrew import __version__
 from homecrew.api import admin, auth, bookings, catalog, notifications, payments, professional
+from homecrew.bodylimit import BodySizeLimitMiddleware
 from homecrew.config import Settings, get_settings
 from homecrew.db import make_engine, make_session_factory
 from homecrew.errors import install_error_handlers
@@ -21,6 +22,8 @@ from homecrew.payments import build_provider
 from homecrew.ratelimit import RateLimiter
 from homecrew.schemas import HealthOut
 from homecrew.tasks import CeleryTaskQueue
+
+JSON_BODY_LIMIT = 1024 * 1024
 
 health = APIRouter(prefix="/health", tags=["health"])
 
@@ -81,7 +84,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
-        max_body_size=1024 * 1024,
     )
     app.state.settings = settings
     app.state.engine = engine
@@ -91,6 +93,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.task_queue = CeleryTaskQueue()
 
     install_error_handlers(app)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        default_limit=JSON_BODY_LIMIT,
+        path_limits={f"/api/v1{professional.DOCUMENTS_PATH}": professional.UPLOAD_BODY_LIMIT},
+    )
     app.middleware("http")(request_context_middleware)
     if settings.cors_origins:
         app.add_middleware(

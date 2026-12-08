@@ -74,12 +74,21 @@ def test_openapi_documents_the_api(client: TestClient) -> None:
 
 
 def test_oversized_json_body_is_refused(client: TestClient) -> None:
-    response = client.post(
+    body = b'{"email": "' + b"a" * (2 * 1024 * 1024) + b'"}'
+    declared = client.post(
+        "/api/v1/auth/login", content=body, headers={"Content-Type": "application/json"}
+    )
+    # Without a Content-Length header the limit is checked while the body streams in.
+    streamed = client.post(
         "/api/v1/auth/login",
-        content=b'{"email": "' + b"a" * (2 * 1024 * 1024) + b'"}',
+        content=iter([body[: len(body) // 2], body[len(body) // 2 :]]),
         headers={"Content-Type": "application/json"},
     )
-    assert response.status_code == 413
+    for response in (declared, streamed):
+        assert response.status_code == 413
+        error = response.json()["error"]
+        assert error["code"] == "content_too_large"
+        assert error["request_id"] == response.headers["X-Request-ID"]
 
 
 def test_production_settings_refuse_unsafe_defaults() -> None:

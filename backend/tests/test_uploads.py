@@ -81,6 +81,25 @@ def test_size_limit(settings: Settings, make_user: Callable[..., Actor], tmp_pat
     assert leftovers == []
 
 
+def test_upload_body_limit(client: TestClient, make_user: Callable[..., Actor]) -> None:
+    pro = make_user(Role.PROFESSIONAL, verified=False)
+
+    def upload(size: int) -> dict[str, str]:
+        response = client.post(
+            "/api/v1/me/documents",
+            files={"file": ("big.pdf", PDF + b"0" * size, "application/pdf")},
+            data={"kind": "certificate"},
+            headers=pro.headers,
+        )
+        assert response.status_code == 413
+        error: dict[str, str] = response.json()["error"]
+        return error
+
+    # Over the 1 MB default for other routes, so this shows the upload route's own limit.
+    assert upload(6 * 1024 * 1024)["code"] == "file_too_large"
+    assert upload(11 * 1024 * 1024)["code"] == "content_too_large"
+
+
 def test_only_customers_and_strangers_are_kept_out(
     client: TestClient, make_user: Callable[..., Actor]
 ) -> None:
