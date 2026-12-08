@@ -27,6 +27,8 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
+    # Task logs are already JSON lines on stdout; do not re-wrap them as warnings.
+    worker_redirect_stdouts=False,
     timezone="UTC",
     beat_schedule={
         "booking-reminders": {
