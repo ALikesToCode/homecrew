@@ -94,6 +94,14 @@ def start_checkout(
     )
 
 
+@router.get("/payments/{payment_id}", summary="One of your payments")
+def get_payment(payment_id: int, db: DbDep, customer: CustomerUser) -> PaymentOut:
+    payment = db.get(Payment, payment_id)
+    if payment is None or payment.booking.customer_id != customer.id:
+        raise not_found("Payment")
+    return PaymentOut.model_validate(payment)
+
+
 @router.post("/payments/{payment_id}/confirm", summary="Check a payment's status with the provider")
 def confirm_payment(
     payment_id: int, db: DbDep, provider: ProviderDep, customer: CustomerUser

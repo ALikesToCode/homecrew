@@ -57,7 +57,10 @@ def test_fake_checkout_flow(
     assert body["checkout_url"] == f"http://frontend.test/checkout/fake/{payment_id}"
 
     stranger = make_user(Role.CUSTOMER)
-    confirm_url = f"/api/v1/payments/{payment_id}/confirm"
+    payment_url = f"/api/v1/payments/{payment_id}"
+    assert client.get(payment_url, headers=customer.headers).json()["booking_id"] == booking_id
+    assert client.get(payment_url, headers=stranger.headers).status_code == 404
+    confirm_url = f"{payment_url}/confirm"
     assert client.post(confirm_url, headers=stranger.headers).status_code == 404
 
     confirmed = client.post(confirm_url, headers=customer.headers)
