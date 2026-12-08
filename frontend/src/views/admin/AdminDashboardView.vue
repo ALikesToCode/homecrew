@@ -30,7 +30,7 @@ onMounted(async () => {
   </div>
   <ErrorAlert :message="error" />
   <template v-if="stats">
-    <div class="grid" style="margin-bottom: 1rem">
+    <div class="grid" style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))">
       <div class="card">
         <p class="muted small">Revenue collected</p>
         <p class="stat" data-testid="revenue">{{ money(stats.revenue_minor, stats.currency) }}</p>
