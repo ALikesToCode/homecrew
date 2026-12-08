@@ -61,7 +61,7 @@ flowchart LR
 
 ### Why FastAPI
 
-The first version of this idea was a Flask app with server-rendered pages. For an API with a separate front end, FastAPI gives three things Flask needs extensions for. Request and response models are Pydantic classes, so validation and the OpenAPI schema come from the same type hints. Dependencies give one place for "load the signed-in user" and "require this role". And the OpenAPI schema is good enough to generate the front end's client from: `frontend/src/api/schema.d.ts` is produced by `openapi-typescript`, and CI fails if it drifts from the backend. The handlers are plain synchronous functions over SQLAlchemy sessions, so FastAPI runs them in its thread pool and Celery workers share the same code.
+For an API with a separate front end, FastAPI gives three things that a minimal framework such as Flask needs extensions for. Request and response models are Pydantic classes, so validation and the OpenAPI schema come from the same type hints. Dependencies give one place for "load the signed-in user" and "require this role". And the OpenAPI schema is good enough to generate the front end's client from: `frontend/src/api/schema.d.ts` is produced by `openapi-typescript`, and CI fails if it drifts from the backend. The handlers are plain synchronous functions over SQLAlchemy sessions, so FastAPI runs them in its thread pool and Celery workers share the same code.
 
 ## Design notes
 
@@ -99,7 +99,7 @@ Customers pay after the job is marked done, so there is no refund path to get wr
 
 **Auth.** Passwords are hashed with argon2id. A failed login costs the same time whether or not the e-mail exists. The API issues short-lived JWT access tokens and loads the user from the database on every request, so blocking someone signs them out at once. Login and registration are rate limited per client address (fixed window, stored in Redis). nginx overwrites `X-Forwarded-For`, so a client cannot choose the address the limiter sees.
 
-**One error format.** Every failure, including validation errors, 404s and 405s, looks like this:
+**One error format.** Every failure, including validation errors, 404s, 405s and oversized request bodies (413), looks like this:
 
 ```json
 {"error": {"code": "slot_unavailable", "message": "That time is no longer available", "details": [], "request_id": "…"}}
@@ -157,11 +157,11 @@ After changing an API model, run `pnpm gen:api` to regenerate the typed client.
 
 The backend suite builds its schema with the Alembic migrations rather than `create_all`, so the exclusion constraint under test is the one that ships. The end-to-end run starts the real API (migrated and seeded) and the built SPA. One test goes from search to booking, acceptance, completion, payment and review across two accounts. The other fires two bookings for the same slot at once and checks that exactly one gets through.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs all of the above on every push and pull request, and also builds the Docker images.
+GitHub Actions (`.github/workflows/ci.yml`) runs all of the above on pushes to `main` and on pull requests, and also builds the Docker images.
 
 ## Payments
 
-`PAYMENT_PROVIDER=fake` (the default) needs nothing. To try Stripe in test mode:
+`PAYMENT_PROVIDER=fake` (the default) needs nothing. To try Stripe in test mode (these steps have not been run against a real Stripe account; see the limits below):
 
 1. Put test-mode keys in `.env`: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=…`, `STRIPE_WEBHOOK_SECRET=…`.
 2. Forward webhooks to the API, for example `stripe listen --forward-to localhost:8088/api/v1/payments/webhooks/stripe`.
