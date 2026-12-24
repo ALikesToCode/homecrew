@@ -180,4 +180,4 @@ Amounts are stored as integers in the currency's minor unit (paise for INR) and 
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Source-available, not open source: free for noncommercial use, no AI training, and no rights for Anthropic, OpenAI, Google or Meta. See [LICENSE](LICENSE). Versions published before this change stay under the MIT License.
